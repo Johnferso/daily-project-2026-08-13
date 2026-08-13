@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Morse ⇄ Texto | Morse ⇄ Text</title>
+<style>
+  :root{
+    --bg:#0d1117; --panel:#161b22; --border:#30363d; --accent:#58a6ff;
+    --accent2:#3fb950; --text:#e6edf3; --muted:#8b949e; --dot:#f0b429;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    background:radial-gradient(circle at 20% 0%,#1b2230,#0d1117 60%); color:var(--text);
+    min-height:100vh; padding:24px;
+  }
+  .wrap{max-width:760px; margin:0 auto;}
+  header{display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:4px;}
+  h1{font-size:1.6rem; margin:0; font-weight:700;}
+  h1 .dot{color:var(--dot);}
+  .sub{color:var(--muted); font-size:.9rem; margin:2px 0 20px;}
+  .lang-toggle{display:flex; border:1px solid var(--border); border-radius:999px; overflow:hidden;}
+  .lang-toggle button{
+    background:transparent; border:none; color:var(--muted); padding:7px 16px;
+    cursor:pointer; font-weight:600; font-size:.85rem;
+  }
+  .lang-toggle button.active{background:var(--accent); color:#04101f;}
+  .panel{
+    background:var(--panel); border:1px solid var(--border); border-radius:14px;
+    padding:18px; margin-bottom:16px;
+  }
+  label{display:block; font-size:.8rem; color:var(--muted); margin-bottom:6px; font-weight:600; letter-spacing:.03em;}
+  textarea{
+    width:100%; min-height:110px; resize:vertical; background:#0b0f14; color:var(--text);
+    border:1px solid var(--border); border-radius:10px; padding:12px; font-size:1rem;
+    font-family:inherit; line-height:1.5;
+  }
+  textarea#morseBox{font-family:"SF Mono",Menlo,Consolas,monospace; letter-spacing:.05em; color:var(--dot);}
+  textarea:focus{outline:none; border-color:var(--accent);}
+  .row{display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-top:12px;}
+  button.btn{
+    background:var(--accent); color:#04101f; border:none; border-radius:9px;
+    padding:10px 18px; font-weight:700; font-size:.9rem; cursor:pointer;
+  }
+  button.btn.secondary{background:transparent; color:var(--text); border:1px solid var(--border);}
+  button.btn.play{background:var(--accent2); color:#04160b;}
+  .wpm{display:flex; align-items:center; gap:8px; color:var(--muted); font-size:.85rem; margin-left:auto;}
+  .wpm input{width:120px;}
+  .arrows{text-align:center; color:var(--muted); font-size:1.4rem; margin:-6px 0 8px;}
+  footer{color:var(--muted); font-size:.78rem; text-align:center; margin-top:8px; line-height:1.6;}
+  .legend{
+    background:var(--panel); border:1px solid var(--border); border-radius:14px; padding:16px;
+    display:grid; grid-template-columns:repeat(auto-fill,minmax(70px,1fr)); gap:8px; font-size:.8rem;
+  }
+  .legend .cell{display:flex; justify-content:space-between; color:var(--muted);}
+  .legend .cell b{color:var(--text);}
+  .legend-title{grid-column:1/-1; color:var(--text); font-weight:700; margin-bottom:4px;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Morse<span class="dot">·</span><span data-i18n="title">Tradutor</span></h1>
+    <div class="lang-toggle" role="group" aria-label="language">
+      <button id="btnPt" class="active" onclick="setLanguage('pt')">PT</button>
+      <button id="btnEn" onclick="setLanguage('en')">EN</button>
+    </div>
+  </header>
+  <p class="sub" data-i18n="subtitle">Traduza texto para código Morse e vice-versa. Ouça os bipes.</p>
+
+  <div class="panel">
+    <label for="textBox" data-i18n="textLabel">Texto</label>
+    <textarea id="textBox" data-i18n-ph="textPh" placeholder="Digite aqui..." oninput="onTextInput()"></textarea>
+  </div>
+
+  <div class="arrows">⇅</div>
+
+  <div class="panel">
+    <label for="morseBox" data-i18n="morseLabel">Morse</label>
+    <textarea id="morseBox" data-i18n-ph="morsePh" placeholder=".- -... -.-." oninput="onMorseInput()"></textarea>
+    <div class="row">
+      <button class="btn play" onclick="playMorse()" data-i18n="playBtn">▶ Tocar</button>
+      <button class="btn secondary" onclick="stopMorse()" data-i18n="stopBtn">■ Parar</button>
+      <button class="btn secondary" onclick="clearAll()" data-i18n="clearBtn">Limpar</button>
+      <span class="wpm">
+        <span data-i18n="wpmLabel">Velocidade</span>
+        <input id="wpm" type="range" min="5" max="35" value="15" oninput="updateWpm()">
+        <b id="wpmVal">15</b> WPM
+      </span>
+    </div>
+  </div>
+
+  <div class="legend" id="legend"></div>
+
+  <footer>
+    <span data-i18n="footer">Feito por Jonathan Ferreira Soares · Projeto do dia · sem dependências</span><br>
+    MIT License · 2026
+  </footer>
+</div>
+
+<script>
+"use strict";
+
+// ---------- Morse dictionary ----------
+var MORSE = {
+  "A":".-","B":"-...","C":"-.-.","D":"-..","E":".","F":"..-.","G":"--.","H":"....",
+  "I":"..","J":".---","K":"-.-","L":".-..","M":"--","N":"-.","O":"---","P":".--.",
+  "Q":"--.-","R":".-.","S":"...","T":"-","U":"..-","V":"...-","W":".--","X":"-..-",
+  "Y":"-.--","Z":"--..",
+  "0":"-----","1":".----","2":"..---","3":"...--","4":"....-","5":".....",
+  "6":"-....","7":"--...","8":"---..","9":"----.",
+  ".":".-.-.-",",":"--..--","?":"..--..","'":".----.","!":"-.-.--","/":"-..-.",
+  "(":"-.--.",")":"-.--.-","&":".-...",":":"---...",";":"-.-.-.","=":"-...-",
+  "+":".-.-.","-":"-....-","_":"..--.-","\"":".-..-.","$":"...-..-","@":".--.-.",
+  " ":"/"
+};
+// Portuguese accented letters -> mapped to base Latin equivalents before encoding
+var ACCENT_MAP = {
+  "Á":"A","À":"A","Â":"A","Ã":"A","Ä":"A","É":"E","Ê":"E","È":"E","Ë":"E",
+  "Í":"I","Î":"I","Ì":"I","Ó":"O","Ô":"O","Õ":"O","Ò":"O","Ö":"O",
+  "Ú":"U","Û":"U","Ù":"U","Ü":"U","Ç":"C","Ñ":"N"
+};
+var REV_MORSE = (function(){ var r={}; for(var k in MORSE){ if(k!==" ") r[MORSE[k]]=k; } return r; })();
+
+// ---------- Core translation ----------
+function normalizeChar(ch){
+  var up = ch.toUpperCase();
+  if(ACCENT_MAP[up]) return ACCENT_MAP[up];
+  return up;
+}
+function textToMorse(text){
+  if(text==null) return "";
+  var out=[];
+  for(var i=0;i<text.length;i++){
+    var c = normalizeChar(text[i]);
+    if(c==="\n"){ out.push("\n"); continue; }
+    if(MORSE[c]!==undefined){ out.push(MORSE[c]); }
+  }
+  // join with single space; word separator "/" already present for spaces
+  return out.join(" ").replace(/\s*\n\s*/g,"\n").trim();
+}
+function morseToText(morse){
+  if(morse==null) return "";
+  var words = morse.trim().split(/\s*\/\s*/); // "/" separates words
+  var decodedWords=[];
+  for(var w=0; w<words.length; w++){
+    var letters = words[w].trim().split(/\s+/);
+    var chars=[];
+    for(var i=0;i<letters.length;i++){
+      var code=letters[i];
+      if(code==="") continue;
+      chars.push(REV_MORSE[code]!==undefined ? REV_MORSE[code] : "");
+    }
+    decodedWords.push(chars.join(""));
+  }
+  return decodedWords.join(" ").trim();
+}
+
+// ---------- UI wiring ----------
+var editing = null; // guard against feedback loops
+function onTextInput(){
+  if(editing==="morse") return;
+  editing="text";
+  document.getElementById("morseBox").value = textToMorse(document.getElementById("textBox").value);
+  editing=null;
+}
+function onMorseInput(){
+  if(editing==="text") return;
+  editing="morse";
+  document.getElementById("textBox").value = morseToText(document.getElementById("morseBox").value);
+  editing=null;
+}
+function clearAll(){
+  document.getElementById("textBox").value="";
+  document.getElementById("morseBox").value="";
+  stopMorse();
+}
+
+// ---------- i18n ----------
+var I18N = {
+  pt:{
+    title:"Tradutor", subtitle:"Traduza texto para código Morse e vice-versa. Ouça os bipes.",
+    textLabel:"Texto", morseLabel:"Morse", textPh:"Digite aqui...", morsePh:".- -... -.-.",
+    playBtn:"▶ Tocar", stopBtn:"■ Parar", clearBtn:"Limpar", wpmLabel:"Velocidade",
+    footer:"Feito por Jonathan Ferreira Soares · Projeto do dia · sem dependências",
+    legendTitle:"Alfabeto"
+  },
+  en:{
+    title:"Translator", subtitle:"Translate text to Morse code and back. Hear the beeps.",
+    textLabel:"Text", morseLabel:"Morse", textPh:"Type here...", morsePh:".- -... -.-.",
+    playBtn:"▶ Play", stopBtn:"■ Stop", clearBtn:"Clear", wpmLabel:"Speed",
+    footer:"Made by Jonathan Ferreira Soares · Daily project · no dependencies",
+    legendTitle:"Alphabet"
+  }
+};
+var currentLang="pt";
+function setLanguage(lang){
+  if(!I18N[lang]) return;
+  currentLang=lang;
+  var dict=I18N[lang];
+  var nodes=document.querySelectorAll("[data-i18n]");
+  for(var i=0;i<nodes.length;i++){
+    var key=nodes[i].getAttribute("data-i18n");
+    if(dict[key]!==undefined) nodes[i].textContent=dict[key];
+  }
+  var phs=document.querySelectorAll("[data-i18n-ph]");
+  for(var j=0;j<phs.length;j++){
+    var pk=phs[j].getAttribute("data-i18n-ph");
+    if(dict[pk]!==undefined) phs[j].setAttribute("placeholder",dict[pk]);
+  }
+  document.documentElement.setAttribute("lang",lang);
+  var pt=document.getElementById("btnPt"), en=document.getElementById("btnEn");
+  if(pt&&en){ pt.classList.toggle("active",lang==="pt"); en.classList.toggle("active",lang==="en"); }
+  var lt=document.querySelector(".legend-title");
+  if(lt) lt.textContent=dict.legendTitle;
+}
+
+// ---------- Web Audio playback ----------
+var audioCtx=null, playTimer=null, playing=false;
+function getWpm(){ var el=document.getElementById("wpm"); return el?parseInt(el.value,10):15; }
+function updateWpm(){ var v=getWpm(); var el=document.getElementById("wpmVal"); if(el) el.textContent=v; }
+function unitMs(){ return 1200/getWpm(); } // PARIS standard: unit = 1200/wpm ms
+
+function playMorse(){
+  stopMorse();
+  var morse=document.getElementById("morseBox").value;
+  if(!morse.trim()) return;
+  try{
+    var Ctx=window.AudioContext||window.webkitAudioContext;
+    if(!Ctx) return;
+    audioCtx=new Ctx();
+  }catch(e){ return; }
+  playing=true;
+  var seq=buildBeepSequence(morse, unitMs());
+  var idx=0;
+  function step(){
+    if(!playing || idx>=seq.length){ stopMorse(); return; }
+    var item=seq[idx++];
+    if(item.on){ tone(item.dur); }
+    playTimer=setTimeout(step, item.dur);
+  }
+  step();
+}
+function buildBeepSequence(morse, u){
+  // returns list of {on:bool, dur:ms}
+  var seq=[];
+  var tokens=morse.replace(/\n/g," ").split("");
+  var i=0;
+  while(i<tokens.length){
+    var ch=tokens[i];
+    if(ch==="."){ seq.push({on:true,dur:u}); seq.push({on:false,dur:u}); }
+    else if(ch==="-"){ seq.push({on:true,dur:3*u}); seq.push({on:false,dur:u}); }
+    else if(ch==="/"){ seq.push({on:false,dur:7*u}); }
+    else if(ch===" "){ seq.push({on:false,dur:3*u}); }
+    i++;
+  }
+  return seq;
+}
+function tone(durMs){
+  if(!audioCtx) return;
+  try{
+    var osc=audioCtx.createOscillator();
+    var gain=audioCtx.createGain();
+    osc.type="sine"; osc.frequency.value=600;
+    gain.gain.value=0.2;
+    osc.connect(gain); gain.connect(audioCtx.destination);
+    var now=audioCtx.currentTime;
+    osc.start(now);
+    osc.stop(now+durMs/1000);
+  }catch(e){}
+}
+function stopMorse(){
+  playing=false;
+  if(playTimer){ clearTimeout(playTimer); playTimer=null; }
+  if(audioCtx){ try{ audioCtx.close(); }catch(e){} audioCtx=null; }
+}
+
+// ---------- Legend render ----------
+function renderLegend(){
+  var el=document.getElementById("legend");
+  if(!el) return;
+  var html='<div class="legend-title">'+I18N[currentLang].legendTitle+'</div>';
+  var keys="ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789".split("");
+  for(var i=0;i<keys.length;i++){
+    html+='<div class="cell"><b>'+keys[i]+'</b><span>'+MORSE[keys[i]]+'</span></div>';
+  }
+  el.innerHTML=html;
+}
+
+// ---------- Init ----------
+function init(){
+  renderLegend();
+  setLanguage("pt");
+  updateWpm();
+}
+if(typeof document!=="undefined"){
+  if(document.readyState==="loading"){ document.addEventListener("DOMContentLoaded",init); }
+  else { init(); }
+}
+
+// expose for tests
+if(typeof window!=="undefined"){
+  window.textToMorse=textToMorse;
+  window.morseToText=morseToText;
+  window.setLanguage=setLanguage;
+  window.clearAll=clearAll;
+  window.buildBeepSequence=buildBeepSequence;
+  window.__getLang=function(){ return currentLang; };
+}
+</script>
+</body>
+</html>
